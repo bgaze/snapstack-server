@@ -6,6 +6,9 @@ import path from 'node:path';
 
 const stackDir = await mkdtemp(path.join(os.tmpdir(), 'snapstack-wizard-'));
 const home = await mkdtemp(path.join(os.tmpdir(), 'snapstack-wizard-home-'));
+// Every case simulates macOS or Linux over the real filesystem (a temp home),
+// so it needs a POSIX host: on Windows that home is a drive path.
+const POSIX_ONLY = process.platform === 'win32' && 'simulates macOS/Linux over the real filesystem';
 process.env.SNAPSTACK_DIR = stackDir;
 const { runWizard } = await import('../lib/watch-wizard.js');
 const ws = await import('../lib/watch-settings.js');
@@ -87,7 +90,7 @@ function fakeDaemon(verdict, { ingest = false } = {}) {
 
 const UP = async () => ({ ok: true, version: '1.3.0' });
 
-test('macOS happy path: proposed folder created, redirect on "y", undo shown, live test', async () => {
+test('macOS happy path: proposed folder created, redirect on "y", undo shown, live test', { skip: POSIX_ONLY }, async () => {
   await ws.writeWatchSettings(ws.DEFAULT_SETTINGS); // first run
   const { prefs, exec } = fakeDefaults('~/Downloads/screenshots'); // missing → Desktop
   const stop = fakeDaemon({ status: 'watching', error: null }, { ingest: true });
@@ -113,7 +116,7 @@ test('macOS happy path: proposed folder created, redirect on "y", undo shown, li
   assert.ok(p.findIndex((q) => /thumbnail off/.test(q)) < p.findIndex((q) => /^Test it now/.test(q)));
 });
 
-test('macOS: no thumbnail question once the thumbnail is off', async () => {
+test('macOS: no thumbnail question once the thumbnail is off', { skip: POSIX_ONLY }, async () => {
   await ws.writeWatchSettings(ws.DEFAULT_SETTINGS);
   const { exec } = fakeDefaults(null, { 'show-thumbnail': '0' });
   const stop = fakeDaemon({ status: 'watching', error: null });
@@ -124,7 +127,7 @@ test('macOS: no thumbnail question once the thumbnail is off', async () => {
   assert.ok(!io.prompts.some((q) => /thumbnail/.test(q)));
 });
 
-test('re-run on an active watch: "y" to stop turns it off, nothing else asked', async () => {
+test('re-run on an active watch: "y" to stop turns it off, nothing else asked', { skip: POSIX_ONLY }, async () => {
   const dir = path.join(home, 'Active');
   await ws.writeWatchSettings({ enabled: true, dir, deleteOriginal: true, activatedAt: 1 });
   const io = scriptedIo(['y']);
@@ -136,7 +139,7 @@ test('re-run on an active watch: "y" to stop turns it off, nothing else asked', 
   assert.deepEqual([s.enabled, s.dir], [false, dir]);
 });
 
-test('re-run on an active watch: "n" reconfigures, defaults are the current setting', async () => {
+test('re-run on an active watch: "n" reconfigures, defaults are the current setting', { skip: POSIX_ONLY }, async () => {
   const dir = path.join(home, 'Active');
   await ws.writeWatchSettings({ enabled: true, dir, deleteOriginal: true, activatedAt: 1 });
   const stop = fakeDaemon({ status: 'watching', error: null });
@@ -151,7 +154,7 @@ test('re-run on an active watch: "n" reconfigures, defaults are the current sett
   assertBlocksIsolated(io);
 });
 
-test('after a watch off, the OS proposal is offered again (not the old folder)', async () => {
+test('after a watch off, the OS proposal is offered again (not the old folder)', { skip: POSIX_ONLY }, async () => {
   await ws.writeWatchSettings({ enabled: false, dir: path.join(home, 'Documents'), deleteOriginal: false, activatedAt: 1 });
   const stop = fakeDaemon({ status: 'watching', error: null });
   const io = scriptedIo(['', 'n', 'n', '', 'n']);
@@ -160,7 +163,7 @@ test('after a watch off, the OS proposal is offered again (not the old folder)',
   assert.equal(io.prompts.find((p) => p.startsWith('Folder')), `Folder to watch [${path.join(home, 'Pictures', 'Screenshots')}]: `);
 });
 
-test('macOS: declining the redirect changes nothing and prints the command', async () => {
+test('macOS: declining the redirect changes nothing and prints the command', { skip: POSIX_ONLY }, async () => {
   await ws.writeWatchSettings(ws.DEFAULT_SETTINGS); // first run
   const { prefs, exec } = fakeDefaults(null);
   const stop = fakeDaemon({ status: 'watching', error: null });
@@ -175,7 +178,7 @@ test('macOS: declining the redirect changes nothing and prints the command', asy
   assert.equal((await ws.readWatchSettings()).deleteOriginal, true);
 });
 
-test('a protected folder gets a note (no extra question); an error verdict offers another folder', async () => {
+test('a protected folder gets a note (no extra question); an error verdict offers another folder', { skip: POSIX_ONLY }, async () => {
   await ws.writeWatchSettings(ws.DEFAULT_SETTINGS); // first run
   const { exec } = fakeDefaults(null);
   const stop = fakeDaemon({ status: 'error', error: { code: 'EPERM' } });
@@ -192,7 +195,7 @@ test('a protected folder gets a note (no extra question); an error verdict offer
   assert.match(io.text(), /cannot watch/);
 });
 
-test('server down: the setting is saved, no verdict wait, no test', async () => {
+test('server down: the setting is saved, no verdict wait, no test', { skip: POSIX_ONLY }, async () => {
   await ws.writeWatchSettings(ws.DEFAULT_SETTINGS); // first run: no previous folder
   const io = scriptedIo(['', '']); // Linux: default folder, keep original
   const exec = () => ({ code: 1, stdout: '' });

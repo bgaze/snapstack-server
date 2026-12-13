@@ -1,6 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import path from 'node:path';
 import {
   applyMacRedirect, formatCommand, isProtectedForService, macUndoCommand, screenshotFolders,
 } from '../lib/watch-paths.js';
@@ -64,7 +63,7 @@ test('Windows: Screenshots known folder, %VARS% expanded; fallback when absent',
   assert.equal(f.proposed, 'C:\\Users\\ada\\Pictures\\Screenshots');
   const none = screenshotFolders({ platform: 'win32', home: HOME, env: {}, exec: fakeExec({}).exec });
   assert.equal(none.current, null);
-  assert.equal(none.proposed, path.join(HOME, 'Pictures', 'Screenshots'));
+  assert.equal(none.proposed, '\\Users\\ada\\Pictures\\Screenshots');
 });
 
 test('Linux: XDG Pictures/Screenshots, fallback ~/Pictures/Screenshots', () => {
