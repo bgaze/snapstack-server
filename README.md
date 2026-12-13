@@ -175,9 +175,9 @@ an environment variable — and fetched by the extension before each capture.
 | `maxWidth`  | `1568`  | Downscale captures wider than this to this width in px (`0` = no resize). |
 | `maxSlices` | `50`    | Full-page capture: hard cap on stitched slices.                           |
 
-Two endpoints back it: `GET /config` returns the effective policy; `POST /config` validates and replaces it (host- +
-CORS-guarded like every capture route). The file is a non-image, so a stack clear never touches it; deleting it just
-restores the defaults above.
+Two endpoints back it: `GET /config` returns the effective policy; `POST /config` validates and replaces it (JSON body
+only; Host- and Origin-guarded like every capture route). The file is a non-image, so a stack clear never touches it;
+deleting it just restores the defaults above.
 
 ## Troubleshooting
 

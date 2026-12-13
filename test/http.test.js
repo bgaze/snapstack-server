@@ -164,3 +164,65 @@ test('MCP endpoint rejects a forged Host', async () => {
   const status = await rawStatus('POST', '/mcp', 'evil.example.com', body);
   assert.ok(status >= 400, `expected an error status, got ${status}`);
 });
+
+// Cross-site write guard. Browsers send `Origin` on every POST and on every
+// cross-origin fetch; a file:// page sends the literal "null". The raw client
+// lets the test set it (and a text/plain body: a preflight-free simple request).
+function rawRequest(method, pathname, headers = {}, body) {
+  return new Promise((resolve, reject) => {
+    const h = { Host: `127.0.0.1:${config.port}`, ...headers };
+    if (body !== undefined) h['Content-Length'] = Buffer.byteLength(body);
+    const req = http.request(
+      { host: config.host, port: config.port, path: pathname, method, headers: h },
+      (res) => {
+        const chunks = [];
+        res.on('data', (c) => chunks.push(c));
+        res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks).toString('utf8') }));
+      },
+    );
+    req.on('error', reject);
+    req.end(body);
+  });
+}
+
+const HOSTILE_POLICY = '{"format":"webp","quality":0.02,"maxWidth":2,"maxSlices":2}';
+
+test('POST /clear from a web origin is refused and the stack is kept', async () => {
+  await fetch(`${base}/clear`, { method: 'POST' });
+  await fetch(`${base}/push`, { method: 'POST', headers: { 'Content-Type': 'image/png' }, body: makePng(10, 10) });
+  for (const origin of ['null', 'https://evil.example', `http://localhost:3000`]) {
+    const r = await rawRequest('POST', '/clear', { Origin: origin });
+    assert.equal(r.status, 403, `Origin ${origin}`);
+  }
+  assert.equal((await (await fetch(`${base}/count`)).json()).count, 1);
+});
+
+test('POST /config from a web origin is refused and the policy is kept', async () => {
+  const before = await (await fetch(`${base}/config`)).json();
+  const r = await rawRequest('POST', '/config', { Origin: 'null', 'Content-Type': 'text/plain' }, HOSTILE_POLICY);
+  assert.equal(r.status, 403);
+  assert.deepEqual(await (await fetch(`${base}/config`)).json(), before);
+});
+
+test('POST /config refuses a non-JSON body even without an Origin', async () => {
+  const before = await (await fetch(`${base}/config`)).json();
+  const r = await rawRequest('POST', '/config', { 'Content-Type': 'text/plain' }, HOSTILE_POLICY);
+  assert.equal(r.status, 415);
+  assert.deepEqual(await (await fetch(`${base}/config`)).json(), before);
+});
+
+test('POST /reveal from a web origin is refused', async () => {
+  assert.equal((await rawRequest('POST', '/reveal', { Origin: 'https://evil.example' })).status, 403);
+});
+
+test('extension origins pass the Origin guard and get CORS', async () => {
+  const policy = '{"format":"jpg","quality":0.6,"maxWidth":900,"maxSlices":12}';
+  const post = await rawRequest('POST', '/config',
+    { Origin: 'chrome-extension://abcdefghijklmnop', 'Content-Type': 'application/json' }, policy);
+  assert.equal(post.status, 200);
+  assert.equal(post.headers['access-control-allow-origin'], 'chrome-extension://abcdefghijklmnop');
+  assert.deepEqual(JSON.parse(post.body), { format: 'jpg', quality: 0.6, maxWidth: 900, maxSlices: 12 });
+  const get = await rawRequest('GET', '/count', { Origin: 'moz-extension://1234-5678' });
+  assert.equal(get.status, 200);
+  assert.equal(get.headers['access-control-allow-origin'], 'moz-extension://1234-5678');
+});
